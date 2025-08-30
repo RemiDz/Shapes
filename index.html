@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Immersive Sound Space — 3D Cinematic Audio Playground</title>
+  <style>
+    :root{ --bg:#0b0e14; --panel:#111827d9; --accent:#84cc16; --accent2:#22d3ee; --text:#e5e7eb; --muted:#9ca3af; --danger:#f43f5e; --shadow:0 10px 30px rgba(0,0,0,.4);} 
+    *{box-sizing:border-box}
+    html,body{height:100%; margin:0; background:radial-gradient(1250px 800px at 70% -20%, #1f2937 0%, #0b0e14 60%);} 
+    #three-root{position:fixed; inset:0;}
+    canvas{display:block;}
+    .ui{position:fixed; inset:0; pointer-events:none}
+    .bar{position:absolute; left:12px; top:12px; right:12px; display:flex; gap:10px; align-items:center; pointer-events:auto}
+    .panel{backdrop-filter: blur(10px); background:var(--panel); color:var(--text); padding:10px 14px; border:1px solid #1f2937; border-radius:14px; box-shadow:var(--shadow);} 
+    .brand{font-weight:800; letter-spacing:.3px; text-transform:uppercase; font-size:.9rem; opacity:.9}
+    .grow{flex:1}
+    button, .btn{background:linear-gradient(180deg, #111827, #0b1220); color:var(--text); border:1px solid #1f2937; border-radius:12px; padding:10px 14px; cursor:pointer; transition:.2s transform,.2s border-color,.2s background; box-shadow:var(--shadow);} 
+    button:hover{transform:translateY(-1px); border-color:#374151}
+    button:active{transform:translateY(0)}
+    .btn-accent{background:linear-gradient(180deg,#1a2e15,#0e1c0a); border-color:#1a2e15;}
+    .btn-danger{background:linear-gradient(180deg,#2b0f13,#18090b); border-color:#3b0f16;}
+    .slider{display:flex; align-items:center; gap:8px}
+    .slider input[type=range]{width:160px}
+    .hint{position:absolute; right:12px; bottom:12px; pointer-events:auto}
+    .hint .panel{font-size:.9rem; color:var(--muted)}
+    .hint kbd{border:1px solid #374151; background:#0b1220; padding:2px 6px; border-radius:6px; color:#cbd5e1; font-weight:600}
+    .gate{position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:radial-gradient(1200px 800px at 50% -20%, #111827 0%, #0b0e14 60%);} 
+    .gate-inner{width:min(680px,90vw); text-align:center;}
+    .title{font-size:clamp(28px,5vw,44px); font-weight:900; color:#e5e7eb; letter-spacing:.4px; margin-bottom:10px}
+    .subtitle{color:#9ca3af; margin-bottom:18px}
+    .combo{display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center;}
+    .editor{position:fixed; pointer-events:auto; transform:translate(-50%, 10px); z-index:10; display:none}
+    .editor .panel{display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:10px; min-width:280px}
+    .editor label{font-size:.78rem; color:#cbd5e1}
+    select, input[type=number]{width:100%; padding:8px 10px; border-radius:10px; border:1px solid #334155; background:#0b1220; color:#e2e8f0}
+    input[type=color]{width:100%; height:38px; border-radius:10px; border:1px solid #334155; background:#0b1220; cursor:pointer}
+    .row{display:flex; gap:8px; align-items:center}
+    .badge{font-size:.72rem; border:1px solid #334155; border-radius:999px; padding:4px 8px; color:#cbd5e1}
+    .toast{position:fixed; left:50%; transform:translateX(-50%); bottom:24px; display:none}
+    .toast .panel{padding:10px 14px; font-size:.95rem}
+    .hud{position:fixed; transform:translate(-50%,-140%); display:none; pointer-events:none}
+    .hud .panel{padding:6px 10px; font-size:.8rem}
+    .play-indicator{font-size:1.2rem; margin-right:4px}
+  </style>
+</head>
+
+<body>
+    <div id="three-root"></div>
+    <div class="ui">
+      <div class="bar">
+        <div class="panel brand">Immersive Sound Space</div>
+        <div class="panel slider">
+          <span class="badge">Master</span>
+          <input id="master" type="range" min="0" max="1" step="0.001" value="0.8"/>
+          <span id="db">-</span>
+        </div>
+        <button id="add" class="btn-accent">＋ New Sound</button>
+        <button id="playAll"><span class="play-indicator">▶</span>Play All</button>
+        <div class="grow"></div>
+        <button id="help">?</button>
+      </div>
+  
+      <div class="hint">
+        <div class="panel">
+          <div><kbd>Left-drag</kbd> rotate camera • <kbd>Right-drag</kbd> move objects • <kbd>Wheel</kbd> resize</div>
+          <div><kbd>Double-click</kbd> edit • <kbd>Del</kbd> delete • <kbd>Space</kbd> play/pause all</div>
+        </div>
+      </div>
+  
+      <div id="editor" class="editor">
+        <div class="panel">
+          <div>
+            <label>Shape</label>
+            <select id="shapeSel">
+              <option value="sphere">Sphere</option>
+              <option value="box">Box</option>
+              <option value="torus">Torus</option>
+              <option value="knot">Knot</option>
+            </select>
+          </div>
+          <div>
+            <label>Timbre</label>
+            <select id="waveSel">
+              <option value="sine">Sine (soft)</option>
+              <option value="triangle">Triangle (warm)</option>
+              <option value="sawtooth">Saw (edgy)</option>
+              <option value="noise">Noise (air)</option>
+            </select>
+          </div>
+          <div>
+            <label>Pitch (Hz)</label>
+            <input id="pitch" type="number" value="220" min="30" max="2000" step="1"/>
+          </div>
+          <div>
+            <label>Color</label>
+            <input id="colorPicker" type="color" value="#ff6b6b"/>
+          </div>
+          <div>
+            <label>Motion</label>
+            <select id="motionSel">
+              <option value="pulse">Pulse</option>
+              <option value="spin">Spin</option>
+              <option value="float">Float</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+          <div>
+            <label>Reverb</label>
+            <input id="rev" type="range" min="0" max="1" step="0.01" value="0.25"/>
+          </div>
+          <div>
+            <label>Texture (Filter)</label>
+            <input id="cutoff" type="range" min="100" max="12000" step="1" value="2000"/>
+          </div>
+          <div style="grid-column:1/-1">
+            <label>Play/Pause This Object</label>
+            <button id="toggleObject" style="width:100%">▶ Play</button>
+          </div>
+          <div class="row" style="grid-column:1/-1; justify-content:space-between">
+            <button id="dupe">Duplicate</button>
+            <button id="rand">Randomize</button>
+            <button id="remove" class="btn-danger">Delete</button>
+          </div>
+        </div>
+      </div>
+  
+      <div id="hud" class="hud"><div class="panel"><span id="hudText">Sound</span></div></div>
+      <div id="toast" class="toast"><div class="panel" id="toastMsg">Saved</div></div>
+    </div>
+  
+    <div id="gate" class="gate">
+      <div class="gate-inner">
+        <div class="title">Enter a Living, 3D Sound World</div>
+        <div class="subtitle">Create shapes as instruments. Grab them. Fling them. Hear space.
+          Your screen becomes a spatial audio field with real‑time physics and animation.
+        </div>
+        <div class="combo">
+          <button id="enter" class="btn-accent" style="font-size:1.1rem; padding:12px 16px">Enter Sound Space</button>
+          <div class="panel"><span class="badge">Tip</span> Use headphones for 3D depth.</div>
+        </div>
+      </div>
+    </div>
+  
+    <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  
+    <script>
+
+       // --- Utilities ---
+    const clamp=(v,a,b)=>Math.min(Math.max(v,a),b);
+    const lerp=(a,b,t)=>a+(b-a)*t;
+    const rand=(a=0,b=1)=>a+Math.random()*(b-a);
+    const choice=arr=>arr[Math.floor(Math.random()*arr.length)];
+    const db=(v)=> (20*Math.log10(Math.max(0.0001,v))).toFixed(1)+" dB";
+
+    // --- Audio Graph ---
+    const audio={ ctx:null, master:null, convolver:null };
+
+    function createNoiseBuffer(ctx, dur=2.0){
+      const len = Math.floor(ctx.sampleRate*dur);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for(let i=0;i<len;i++) data[i] = (Math.random()*2-1)*Math.pow(1-i/len, 2);
+      return buf;
+    }
+    
+    function createImpulseResponse(ctx, seconds=2.5, decay=3.5){
+      const rate=ctx.sampleRate, len=rate*seconds, buf=ctx.createBuffer(2, len, rate);
+      for(let ch=0; ch<2; ch++){
+        const data=buf.getChannelData(ch);
+        for(let i=0;i<len;i++){
+          const t=i/len; data[i]=(Math.random()*2-1)*Math.pow(1-t, decay);
+        }
+      }
+      return buf;
+    }
+    
+    async function initAudio(){
+      try{
+        audio.ctx = new (window.AudioContext||window.webkitAudioContext)();
+        audio.master = audio.ctx.createGain();
+        audio.master.gain.value = 0.8;
+        audio.master.connect(audio.ctx.destination);
+        audio.convolver = audio.ctx.createConvolver();
+        audio.convolver.buffer = createImpulseResponse(audio.ctx, 3.2, 4.0);
+        audio.convolver.connect(audio.master);
+      }catch(err){ console.warn('WebAudio init failed', err); }
+    }
+
+    // --- Basic Scene Setup ---
+    const root = document.getElementById('three-root');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x0b0e14, 24, 120);
+
+    const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 500);
+    camera.position.set(0, 4, 14);
+
+    const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    root.appendChild(renderer.domElement);
+
+    // Lights & grid
+    scene.add(new THREE.HemisphereLight(0x89b4fa, 0x0b0e14, 0.6));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.0); 
+    dir.position.set(6,10,6); 
+    scene.add(dir);
+    const grid = new THREE.GridHelper(60, 60, 0x23324a, 0x162235); 
+    grid.position.y=-1.2; 
+    scene.add(grid);
+
+    // Camera controls
+    const orbit={ target:new THREE.Vector3(0,1,0), phi:0.6, theta:0.6, dist:14, rotating:false, lastX:0, lastY:0 };
+    
+    function applyOrbit(){
+      const x = orbit.dist*Math.sin(orbit.theta)*Math.cos(orbit.phi);
+      const y = orbit.dist*Math.cos(orbit.theta);
+      const z = orbit.dist*Math.sin(orbit.theta)*Math.sin(orbit.phi);
+      camera.position.set(orbit.target.x+x, orbit.target.y+y, orbit.target.z+z);
+      camera.lookAt(orbit.target);
+    }
+    applyOrbit();
+
+    function updateAudioListener(){
+      if(!audio.ctx) return; 
+      const L=audio.ctx.listener; 
+      const p=camera.position; 
+      const t=new THREE.Vector3(); 
+      camera.getWorldDirection(t);
+      if(L.positionX){ 
+        L.positionX.value=p.x; L.positionY.value=p.y; L.positionZ.value=p.z; 
+        L.forwardX.value=t.x; L.forwardY.value=t.y; L.forwardZ.value=t.z; 
+        L.upX.value=0; L.upY.value=1; L.upZ.value=0; 
+      }
+      else if(L.setPosition){ 
+        L.setPosition(p.x,p.y,p.z); 
+        L.setOrientation(t.x,t.y,t.z, 0,1,0); 
+      }
+    }
+    
+    // --- Enhanced SoundShape class ---
+    class SoundShape{
+      constructor({shape='sphere', wave='sine', color, position, scale=1, pitch=220, motion='pulse'}){
+        this.shape=shape; this.wave=wave; this.pitch=pitch; this.motion=motion; this.scale=scale;
+        this.color = color || new THREE.Color().setHSL(Math.random(),0.7,0.6);
+        this.mesh=this._makeMesh(shape, this.color);
+        this.mesh.position.copy(position||new THREE.Vector3(rand(-4,4), rand(0.2,3.5), rand(-3,3)));
+        this.mesh.scale.setScalar(scale); this.mesh.userData.owner=this; scene.add(this.mesh);
+        this.velocity=new THREE.Vector3(); this.dragging=false; this._tail=[]; this.playing=false;
+        if(audio.ctx){
+          this.gain=audio.ctx.createGain(); this.gain.gain.value=0.0;
+          this.filter=audio.ctx.createBiquadFilter(); this.filter.type='lowpass'; this.filter.frequency.value=2000;
+          this.panner=new PannerNode(audio.ctx,{panningModel:'HRTF', distanceModel:'inverse', refDistance:1, maxDistance:100, rolloffFactor:1.2, coneInnerAngle:360, coneOuterAngle:0, coneOuterGain:0});
+          this.revSend=audio.ctx.createGain(); this.revSend.gain.value=0.25;
+          this.filter.connect(this.gain); this.filter.connect(this.revSend); this.revSend.connect(audio.convolver);
+          this.gain.connect(this.panner); this.panner.connect(audio.master);
+          this._makeSource(wave);
+        }
+      }
+      
+      _makeMesh(shape, color){
+        let geo; const c=color instanceof THREE.Color? color: new THREE.Color(color);
+        switch(shape){
+          case 'box': geo=new THREE.BoxGeometry(1,1,1, 16,16,16); break;
+          case 'torus': geo=new THREE.TorusGeometry(0.8,0.28,22,100); break;
+          case 'knot': geo=new THREE.TorusKnotGeometry(0.7,0.25,120,16); break;
+          default: geo=new THREE.SphereGeometry(0.8,48,48);
+        }
+        return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:c, metalness:0.2, roughness:0.28, envMapIntensity:1}));
+      }
+      
+      _makeSource(wave){ 
+        if(!audio.ctx) return; 
+        if(this.src){ try{this.src.stop();}catch{} }
+        if(wave==='noise'){ 
+          const n=audio.ctx.createBufferSource(); 
+          n.buffer=createNoiseBuffer(audio.ctx,3.0); 
+          n.loop=true; 
+          n.connect(this.filter); 
+          n.start(); 
+          this.src=n; 
+        } else { 
+          const o=audio.ctx.createOscillator(); 
+          o.type=wave; 
+          o.frequency.value=this.pitch; 
+          const lfo=audio.ctx.createOscillator(); 
+          const lg=audio.ctx.createGain(); 
+          lfo.frequency.value=rand(0.08,0.3); 
+          lg.gain.value=20; 
+          lfo.connect(lg); 
+          lg.connect(o.detune); 
+          lfo.start(); 
+          o.connect(this.filter); 
+          o.start(); 
+          this.src=o; 
+        }
+      }
+      
+      setColor(color) {
+        this.color = color instanceof THREE.Color ? color : new THREE.Color(color);
+        this.mesh.material.color.copy(this.color);
+      }
+      
+      setWave(w){ this.wave=w; this._makeSource(w); this._nudge(); }
+      
+      setShape(s){ 
+        this.shape=s; 
+        const old=this.mesh; 
+        const nm=this._makeMesh(s, old.material.color); 
+        nm.userData.owner=this; 
+        nm.position.copy(old.position); 
+        nm.scale.copy(old.scale); 
+        scene.add(nm); 
+        scene.remove(old); 
+        this.mesh=nm; 
+        pickablesAdd(nm); 
+        this._nudge(); 
+      }
+      
+      setPitch(v){ 
+        this.pitch=v; 
+        if(this.src && this.src.frequency) this.src.frequency.setTargetAtTime(v, audio.ctx.currentTime, 0.05); 
+        this._nudge(); 
+      }
+      
+      setReverb(v){ if(this.revSend) this.revSend.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.05); }
+      setCutoff(v){ if(this.filter) this.filter.frequency.setTargetAtTime(v, audio.ctx.currentTime, 0.05); }
+      setMotion(m){ this.motion=m; }
+      
+      play(){ if(this.playing) return; this.playing=true; this._envTo(0.85); }
+      pause(){ if(!this.playing) return; this.playing=false; this._envTo(0.0); }
+      toggle(){ this.playing?this.pause():this.play(); }
+      
+      _envTo(target){ 
+        if(!audio.ctx||!this.gain) return; 
+        const now=audio.ctx.currentTime, g=this.gain.gain; 
+        g.cancelScheduledValues(now); 
+        g.setValueAtTime(g.value, now); 
+        g.linearRampToValueAtTime(target, now+0.15); 
+      }
+      
+      update(dt,t){ 
+        const p=this.mesh.position; 
+        if(this.panner){ 
+          this.panner.positionX.value=p.x; 
+          this.panner.positionY.value=p.y; 
+          this.panner.positionZ.value=p.z; 
+        }
+        if(this.motion==='pulse'){ 
+          const s=1+0.1*Math.sin(t*2+this.mesh.id*0.3); 
+          this.mesh.scale.lerp(new THREE.Vector3(s,s,s),0.08); 
+        }
+        else if(this.motion==='spin'){ 
+          this.mesh.rotation.y+=0.6*dt; 
+          this.mesh.rotation.x+=0.2*dt; 
+        }
+        else if(this.motion==='float'){ 
+          this.mesh.position.y+=Math.sin(t*1.4+this.mesh.id)*0.003; 
+        }
+        if(!this.dragging){ 
+          this.mesh.position.addScaledVector(this.velocity,dt); 
+          this.velocity.multiplyScalar(0.96); 
+        }
+      }
+      
+      onWheel(dy){ 
+        const s=clamp(this.mesh.scale.x*(dy<0?1.07:0.93),0.3,4.5); 
+        this.mesh.scale.setScalar(s); 
+        this.setCutoff(lerp(800,8000,(s-0.3)/(4.5-0.3))); 
+        if(this.wave!=='noise') this.setPitch(clamp(this.pitch*(dy<0?1.02:0.98),40,2000)); 
+      }
+      
+      _nudge(){ this.mesh.scale.setScalar(this.mesh.scale.x+0.0001); }
+      
+      dispose(){ 
+        try{ this.src&&this.src.stop(); }catch{} 
+        if(this.gain) this.gain.disconnect(); 
+        if(this.filter) this.filter.disconnect(); 
+        if(this.revSend) this.revSend.disconnect(); 
+        if(this.panner) this.panner.disconnect(); 
+        scene.remove(this.mesh); 
+      }
+    }
+
+    // Raycasting + improved mouse controls
+    const raycaster=new THREE.Raycaster(); 
+    const mouse=new THREE.Vector2(); 
+    const pickables=[]; 
+    const state={hover:null, selected:null};
+    
+    function pickablesAdd(m){ pickables.push(m); }
+
+    function getIntersections(clientX, clientY){ 
+      mouse.x=(clientX/innerWidth)*2-1; 
+      mouse.y=-(clientY/innerHeight)*2+1; 
+      raycaster.setFromCamera(mouse, camera); 
+      return raycaster.intersectObjects(pickables,false); 
+    }
+
+    // Enhanced dragging system
+    let dragging=false; 
+    let dragObj=null; 
+    let dragPlane=new THREE.Plane(); 
+    let dragOffset=new THREE.Vector3(); 
+    let planeIntersect=new THREE.Vector3();
+    let mouseDownTime = 0;
+    let mouseDownPos = { x: 0, y: 0 };
+
+    // Mouse event handlers
+    renderer.domElement.addEventListener('mousedown', (e) => {
+      mouseDownTime = performance.now();
+      mouseDownPos.x = e.clientX;
+      mouseDownPos.y = e.clientY;
+
+      if (e.button === 0) { // Left button
+        const hits = getIntersections(e.clientX, e.clientY);
+        if (hits.length) {
+          e.preventDefault();
+          dragObj = hits[0].object.userData.owner;
+          dragging = true;
+          dragObj.dragging = true;
+          dragObj._tail = [];
+          
+          dragPlane.setFromNormalAndCoplanarPoint(
+            new THREE.Vector3().subVectors(camera.position, dragObj.mesh.position).normalize(), 
+            dragObj.mesh.position
+          );
+          raycaster.ray.intersectPlane(dragPlane, planeIntersect);
+          dragOffset.subVectors(dragObj.mesh.position, planeIntersect);
+        } else {
+          orbit.rotating = true;
+          orbit.lastX = e.clientX;
+          orbit.lastY = e.clientY;
+        }
+      } else if (e.button === 2) { // Right button
+        const hits = getIntersections(e.clientX, e.clientY);
+        if (hits.length) {
+          e.preventDefault();
+          dragObj = hits[0].object.userData.owner;
+          dragging = true;
+          dragObj.dragging = true;
+          dragObj._tail = [];
+          
+          dragPlane.setFromNormalAndCoplanarPoint(
+            new THREE.Vector3().subVectors(camera.position, dragObj.mesh.position).normalize(), 
+            dragObj.mesh.position
+          );
+          raycaster.ray.intersectPlane(dragPlane, planeIntersect);
+          dragOffset.subVectors(dragObj.mesh.position, planeIntersect);
+        }
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (dragging && dragObj) {
+        raycaster.setFromCamera({
+          x: (e.clientX / innerWidth) * 2 - 1,
+          y: -(e.clientY / innerHeight) * 2 + 1
+        }, camera);
+        
+        if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+          const target = new THREE.Vector3().addVectors(planeIntersect, dragOffset);
+          dragObj.mesh.position.lerp(target, 0.5);
+          
+          const now = performance.now();
+          dragObj._tail.push({ t: now, p: dragObj.mesh.position.clone() });
+          if (dragObj._tail.length > 6) dragObj._tail.shift();
+        }
+      } else if (orbit.rotating) {
+        const dx = e.clientX - orbit.lastX;
+        const dy = e.clientY - orbit.lastY;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+        orbit.phi -= dx * 0.005;
+        orbit.theta = clamp(orbit.theta + dy * 0.005, 0.1, Math.PI - 0.1);
+        applyOrbit();
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      const clickTime = performance.now() - mouseDownTime;
+      const clickDistance = Math.sqrt(
+        Math.pow(e.clientX - mouseDownPos.x, 2) + 
+        Math.pow(e.clientY - mouseDownPos.y, 2)
+      );
+
+      if (dragging && dragObj) {
+        dragging = false;
+        dragObj.dragging = false;
+        
+        if (dragObj._tail.length >= 2) {
+          const a = dragObj._tail[0];
+          const b = dragObj._tail[dragObj._tail.length - 1];
+          const dt = (b.t - a.t) / 1000;
+          if (dt > 0) {
+            dragObj.velocity.copy(b.p.clone().sub(a.p)).multiplyScalar(1.8 / dt);
+          }
+        }
+        
+        if (clickTime < 300 && clickDistance < 10) {
+          dragObj.toggle();
+          select(dragObj);
+        }
+        
+        dragObj = null;
+      } else if (orbit.rotating) {
+        orbit.rotating = false;
+        
+        if (clickTime < 300 && clickDistance < 10) {
+          select(null);
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+
+    renderer.domElement.addEventListener('dblclick', (e) => {
+      const hits = getIntersections(e.clientX, e.clientY);
+      if (hits.length) {
+        select(hits[0].object.userData.owner);
+      }
+    });
+
+    window.addEventListener('wheel', (e) => {
+      const hits = getIntersections(e.clientX || innerWidth/2, e.clientY || innerHeight/2);
+      if (hits.length) {
+        e.preventDefault();
+        hits[0].object.userData.owner.onWheel(e.deltaY);
+      } else {
+        orbit.dist = clamp(orbit.dist * (e.deltaY > 0 ? 1.05 : 0.95), 6, 50);
+        applyOrbit();
+      }
+    }, { passive: false });
+
+    // UI Elements
+    const gate = document.getElementById('gate');
+    const enterBtn = document.getElementById('enter');
+    const addBtn = document.getElementById('add');
+    const playAllBtn = document.getElementById('playAll');
+    const helpBtn = document.getElementById('help');
+    const master = document.getElementById('master');
+    const dbEl = document.getElementById('db');
+    const editor = document.getElementById('editor');
+    const shapeSel = document.getElementById('shapeSel');
+    const waveSel = document.getElementById('waveSel');
+    const pitch = document.getElementById('pitch');
+    const colorPicker = document.getElementById('colorPicker');
+    const motionSel = document.getElementById('motionSel');
+    const rev = document.getElementById('rev');
+    const cutoff = document.getElementById('cutoff');
+    const toggleObject = document.getElementById('toggleObject');
+    const dupe = document.getElementById('dupe');
+    const randBtn = document.getElementById('rand');
+    const remove = document.getElementById('remove');
+    const hud = document.getElementById('hud');
+    const hudText = document.getElementById('hudText');
+    const toast = document.getElementById('toast');
+    const toastMsg = document.getElementById('toastMsg');
+
+    function showToast(msg) {
+      toastMsg.textContent = msg;
+      toast.style.display = 'block';
+      setTimeout(() => toast.style.display = 'none', 1300);
+   }
+
+   function select(o) {
+     state.selected = o || null;
+     if (!o) {
+       editor.style.display = 'none';
+       hud.style.display = 'none';
+       return;
+     }
+     
+     const p = o.mesh.position.clone().project(camera);
+     const sx = (p.x * 0.5 + 0.5) * innerWidth;
+     const sy = (-p.y * 0.5 + 0.5) * innerHeight;
+     
+     editor.style.left = `${sx}px`;
+     editor.style.top = `${sy}px`;
+     editor.style.display = 'block';
+     
+     hud.style.left = `${sx}px`;
+     hud.style.top = `${sy}px`;
+     hud.style.display = 'block';
+     
+     shapeSel.value = o.shape;
+     waveSel.value = o.wave;
+     pitch.value = Math.round(o.pitch);
+     motionSel.value = o.motion;
+     rev.value = o.revSend ? o.revSend.gain.value : 0;
+     cutoff.value = o.filter ? o.filter.frequency.value : 2000;
+     colorPicker.value = '#' + o.color.getHexString();
+     
+     toggleObject.innerHTML = o.playing ? '❚❚ Pause' : '▶ Play';
+     hudText.textContent = `${o.shape} • ${o.wave}`;
+   }
+
+   function addSound(opts = {}) {
+     const s = new SoundShape({
+       shape: opts.shape || choice(['sphere', 'box', 'torus', 'knot']),
+       wave: opts.wave || choice(['sine', 'sawtooth', 'triangle', 'noise']),
+       pitch: opts.pitch || choice([110, 146.83, 196, 220, 261.63, 329.63, 392].map(x => x * rand(0.5, 1.2))),
+       motion: opts.motion || choice(['pulse', 'spin', 'float']),
+       scale: opts.scale || rand(0.6, 1.8),
+       color: opts.color,
+       position: opts.position
+     });
+     pickablesAdd(s.mesh);
+     s.play();
+     return s;
+   }
+
+   function randomize(o) {
+     o.setWave(choice(['sine', 'triangle', 'sawtooth', 'noise']));
+     o.setShape(choice(['sphere', 'box', 'torus', 'knot']));
+     o.setPitch(rand(90, 880));
+     o.setCutoff(rand(400, 9000));
+     o.setReverb(rand(0, 0.6));
+     o.setMotion(choice(['pulse', 'spin', 'float']));
+     const s = rand(0.5, 2.2);
+     o.mesh.scale.setScalar(s);
+     o.setColor(new THREE.Color().setHSL(Math.random(), 0.7, 0.6));
+     showToast('Randomized');
+   }
+
+   // Editor event handlers
+   shapeSel.onchange = () => { 
+     if (state.selected) {
+       state.selected.setShape(shapeSel.value);
+       select(state.selected);
+     }
+   };
+   
+   waveSel.onchange = () => { 
+     if (state.selected) {
+       state.selected.setWave(waveSel.value);
+       select(state.selected);
+     }
+   };
+   
+   pitch.oninput = () => { 
+     if (state.selected) state.selected.setPitch(parseFloat(pitch.value)); 
+   };
+   
+   colorPicker.oninput = () => {
+     if (state.selected) {
+       state.selected.setColor(colorPicker.value);
+     }
+   };
+   
+   motionSel.onchange = () => { 
+     if (state.selected) state.selected.setMotion(motionSel.value); 
+   };
+   
+   rev.oninput = () => { 
+     if (state.selected) state.selected.setReverb(parseFloat(rev.value)); 
+   };
+   
+   cutoff.oninput = () => { 
+     if (state.selected) state.selected.setCutoff(parseFloat(cutoff.value)); 
+   };
+   
+   toggleObject.onclick = () => {
+     if (state.selected) {
+       state.selected.toggle();
+       toggleObject.innerHTML = state.selected.playing ? '❚❚ Pause' : '▶ Play';
+     }
+   };
+   
+   dupe.onclick = () => {
+     if (!state.selected) return;
+     const o = state.selected;
+     const n = addSound({
+       shape: o.shape,
+       wave: o.wave,
+       pitch: o.pitch * rand(0.98, 1.02),
+       motion: o.motion,
+       scale: o.mesh.scale.x,
+       position: o.mesh.position.clone().add(new THREE.Vector3(rand(-1, 1), rand(-0.3, 0.8), rand(-1, 1))),
+       color: o.color
+     });
+     objects.push(n);
+     select(n);
+     showToast('Duplicated');
+   };
+   
+   randBtn.onclick = () => { 
+     if (state.selected) {
+       randomize(state.selected);
+       select(state.selected);
+     }
+   };
+   
+   remove.onclick = () => {
+     if (!state.selected) return;
+     const o = state.selected;
+     o.dispose();
+     const idx = pickables.indexOf(o.mesh);
+     if (idx > -1) pickables.splice(idx, 1);
+     const objIdx = objects.indexOf(o);
+     if (objIdx > -1) objects.splice(objIdx, 1);
+     select(null);
+   };
+
+   // Global controls
+   const objects = [];
+   let allPlaying = false;
+
+   function updatePlayAllButton() {
+     const playingCount = objects.filter(o => o.playing).length;
+     allPlaying = playingCount > 0;
+     const indicator = document.querySelector('.play-indicator');
+     if (playingCount === 0) {
+       indicator.textContent = '▶';
+       playAllBtn.innerHTML = '<span class="play-indicator">▶</span>Play All';
+     } else if (playingCount === objects.length) {
+       indicator.textContent = '❚❚';
+       playAllBtn.innerHTML = '<span class="play-indicator">❚❚</span>Pause All';
+     } else {
+       indicator.textContent = '❚❚';
+       playAllBtn.innerHTML = '<span class="play-indicator">❚❚</span>Pause All';
+     }
+   }
+
+   function toggleAll() {
+     const anyPlaying = objects.some(o => o.playing);
+     objects.forEach(o => anyPlaying ? o.pause() : o.play());
+     updatePlayAllButton();
+   }
+
+   addBtn.onclick = () => {
+     const s = addSound();
+     objects.push(s);
+     select(s);
+     updatePlayAllButton();
+   };
+
+   playAllBtn.onclick = () => {
+     toggleAll();
+   };
+
+   helpBtn.onclick = () => {
+     const hint = document.querySelector('.hint .panel');
+     hint.style.display = hint.style.display === 'none' ? 'block' : 'none';
+   };
+
+   master.oninput = () => {
+     if (audio.master) {
+       audio.master.gain.value = parseFloat(master.value);
+       dbEl.textContent = db(audio.master.gain.value);
+     }
+   };
+
+   // Keyboard controls
+   window.addEventListener('keydown', (e) => {
+     switch(e.code) {
+       case 'Space':
+         e.preventDefault();
+         toggleAll();
+         break;
+       case 'Delete':
+       case 'Backspace':
+         if (state.selected) {
+           remove.onclick();
+         }
+         break;
+       case 'KeyH':
+         helpBtn.onclick();
+         break;
+       case 'KeyR':
+         if (state.selected) {
+           randBtn.onclick();
+         }
+         break;
+     }
+   });
+
+   // Enter: init audio and spawn starter scene
+   enterBtn.onclick = async () => {
+     await initAudio();
+     try {
+       if (audio.ctx && audio.ctx.state !== 'running') {
+         await audio.ctx.resume();
+       }
+     } catch (e) {
+       console.warn('resume blocked', e);
+     }
+     
+     if (audio.master) dbEl.textContent = db(audio.master.gain.value);
+     gate.style.display = 'none';
+     
+     if (objects.length === 0) {
+       const starter = [
+         { shape: 'sphere', wave: 'sine', pitch: 196, position: new THREE.Vector3(-2, 1.3, -1), scale: 1.4, color: '#ff6b6b' },
+         { shape: 'torus', wave: 'noise', pitch: 140, position: new THREE.Vector3(2.3, 2.1, 0.5), scale: 1.2, color: '#4ecdc4' },
+         { shape: 'knot', wave: 'sawtooth', pitch: 110, position: new THREE.Vector3(0.5, 0.7, 2.5), scale: 1.0, color: '#45b7d1' }
+       ];
+       starter.forEach(cfg => {
+         const s = addSound(cfg);
+         objects.push(s);
+       });
+       updatePlayAllButton();
+     }
+   };
+
+   // Animation loop
+   let last = performance.now();
+   function tick() {
+     const now = performance.now();
+     const dt = Math.min(0.033, (now - last) / 1000);
+     last = now;
+     const t = now / 1000;
+
+     updateAudioListener();
+     objects.forEach(o => o.update(dt, t));
+     updatePlayAllButton();
+     
+     if (state.selected) {
+       const p = state.selected.mesh.position.clone().project(camera);
+       const sx = (p.x * 0.5 + 0.5) * innerWidth;
+       const sy = (-p.y * 0.5 + 0.5) * innerHeight;
+       editor.style.left = `${sx}px`;
+       editor.style.top = `${sy}px`;
+       hud.style.left = `${sx}px`;
+       hud.style.top = `${sy}px`;
+     }
+
+     renderer.render(scene, camera);
+     requestAnimationFrame(tick);
+   }
+   tick();
+
+   // Window resize handler
+   window.addEventListener('resize', () => {
+     camera.aspect = innerWidth / innerHeight;
+     camera.updateProjectionMatrix();
+     renderer.setSize(innerWidth, innerHeight);
+   });
+
+   // Audio unlock helpers
+   const unlock = async () => {
+     try {
+       if (audio.ctx && audio.ctx.state !== 'running') await audio.ctx.resume();
+     } catch {}
+   };
+   window.addEventListener('pointerdown', unlock, { once: true });
+   window.addEventListener('keydown', unlock, { once: true });
+ </script>
+</body>
+</html>
